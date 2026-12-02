@@ -2,7 +2,7 @@ name: Oracle hunter
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +16,7 @@ permissions:
 jobs:
   hunt:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -50,13 +50,13 @@ jobs:
           chmod 600 ~/.oci/config
           printf '%s' "$OCI_SSH_PUBLIC_KEY" > ./id_ed25519.pub
 
-      - name: One capacity attempt (2 OCPU / 12 GB, oracle-arm-1, 200 GB boot)
+      - name: Hunt — one attempt every 2 minutes (2 OCPU / 12 GB, oracle-arm-1, 200 GB boot)
         run: |
           python3 oci_free_vps.py \
             --ocpus 2 --memory 12 \
             --name oracle-arm-1 --boot-size 200 \
             --ssh-key ./id_ed25519.pub \
-            --max-attempts 1 --interval 900
+            --max-attempts 170 --interval 120
 
       - name: Open an issue if a slot was created
         if: always()
