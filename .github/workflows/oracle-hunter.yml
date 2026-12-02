@@ -1,0 +1,72 @@
+name: Oracle hunter
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: oracle-hunter
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  hunt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OCI SDK
+        run: pip install oci
+
+      - name: Write OCI config + API key from secrets
+        env:
+          OCI_USER: ${{ secrets.OCI_USER }}
+          OCI_FINGERPRINT: ${{ secrets.OCI_FINGERPRINT }}
+          OCI_TENANCY: ${{ secrets.OCI_TENANCY }}
+          OCI_REGION: ${{ secrets.OCI_REGION }}
+          OCI_API_KEY_PEM: ${{ secrets.OCI_API_KEY_PEM }}
+          OCI_SSH_PUBLIC_KEY: ${{ secrets.OCI_SSH_PUBLIC_KEY }}
+        run: |
+          mkdir -p ~/.oci
+          printf '%s' "$OCI_API_KEY_PEM" > ~/.oci/oci_api_key.pem
+          chmod 600 ~/.oci/oci_api_key.pem
+          cat > ~/.oci/config <<EOF
+          [DEFAULT]
+          user=$OCI_USER
+          fingerprint=$OCI_FINGERPRINT
+          tenancy=$OCI_TENANCY
+          region=$OCI_REGION
+          key_file=$HOME/.oci/oci_api_key.pem
+          EOF
+          chmod 600 ~/.oci/config
+          printf '%s' "$OCI_SSH_PUBLIC_KEY" > ./id_ed25519.pub
+
+      - name: One capacity attempt (2 OCPU / 12 GB, oracle-arm-1, 200 GB boot)
+        run: |
+          python3 oci_free_vps.py \
+            --ocpus 2 --memory 12 \
+            --name oracle-arm-1 --boot-size 200 \
+            --ssh-key ./id_ed25519.pub \
+            --max-attempts 1 --interval 900
+
+      - name: Open an issue if a slot was created
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if grep -q "SUCCESS!" oci_vps_hunter.log 2>/dev/null; then
+            gh issue create \
+              --title "Oracle slot mil gaya — oracle-arm-1" \
+              --body "Hunter ne Hyderabad AD-1 me oracle-arm-1 (2 OCPU / 12 GB) create kar diya. Full setup (XFCE + VNC + browser + Hermes) shuru karo. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          else
+            echo "No slot this run — capacity still exhausted (normal)."
+          fi
