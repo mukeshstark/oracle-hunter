@@ -2,7 +2,7 @@ name: Oracle hunter
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "7 */6 * * *"
   workflow_dispatch:
 
 concurrency:
